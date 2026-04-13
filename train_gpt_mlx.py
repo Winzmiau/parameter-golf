@@ -21,6 +21,7 @@ from pathlib import Path
 
 import numpy as np
 import sentencepiece as spm
+from tokenizer_utils import build_sentencepiece_luts
 
 import mlx.core as mx
 import mlx.nn as nn
@@ -669,27 +670,6 @@ def dequantize_state_dict_int8(quant_obj: dict[str, object]) -> dict[str, mx.arr
     return out
 
 
-def build_sentencepiece_luts(
-    sp: spm.SentencePieceProcessor, vocab_size: int
-) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    sp_vocab_size = int(sp.vocab_size())
-    table_size = max(sp_vocab_size, vocab_size)
-    base_bytes_lut = np.zeros((table_size,), dtype=np.int16)
-    has_leading_space_lut = np.zeros((table_size,), dtype=np.bool_)
-    is_boundary_token_lut = np.ones((table_size,), dtype=np.bool_)
-    for token_id in range(sp_vocab_size):
-        if sp.is_control(token_id) or sp.is_unknown(token_id) or sp.is_unused(token_id):
-            continue
-        is_boundary_token_lut[token_id] = False
-        if sp.is_byte(token_id):
-            base_bytes_lut[token_id] = 1
-            continue
-        piece = sp.id_to_piece(token_id)
-        if piece.startswith("▁"):
-            has_leading_space_lut[token_id] = True
-            piece = piece[1:]
-        base_bytes_lut[token_id] = len(piece.encode("utf-8"))
-    return base_bytes_lut, has_leading_space_lut, is_boundary_token_lut
 
 
 def validate_dataset_tokenizer_pair(data_path: str, tokenizer_path: str) -> tuple[str, int, int | None]:
