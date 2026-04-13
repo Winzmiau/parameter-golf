@@ -11,6 +11,7 @@ import json
 import math
 import os
 import pickle
+import re
 import sys
 import time
 import uuid
@@ -136,6 +137,8 @@ INT8_KEEP_FLOAT_FP32_NAME_PATTERNS = tuple(
     ).split(",")
     if pattern
 )
+CONTROL_TENSOR_RE = re.compile("|".join(re.escape(p) for p in CONTROL_TENSOR_NAME_PATTERNS) or r"(?!)")
+INT8_KEEP_FLOAT_FP32_RE = re.compile("|".join(re.escape(p) for p in INT8_KEEP_FLOAT_FP32_NAME_PATTERNS) or r"(?!)")
 
 
 def token_chunks(total_tokens: int, seq_len: int, max_chunk_tokens: int) -> list[int]:
@@ -494,12 +497,12 @@ class SplitOptimizers:
         self.matrix_keys = [
             k
             for k, p in params.items()
-            if k.startswith("blocks.") and p.ndim == 2 and not any(pattern in k for pattern in CONTROL_TENSOR_NAME_PATTERNS)
+            if k.startswith("blocks.") and p.ndim == 2 and not CONTROL_TENSOR_RE.search(k)
         ]
         self.scalar_keys = [
             k
             for k, p in params.items()
-            if k == "skip_weights" or (k.startswith("blocks.") and (p.ndim < 2 or any(pattern in k for pattern in CONTROL_TENSOR_NAME_PATTERNS)))
+            if k == "skip_weights" or (k.startswith("blocks.") and (p.ndim < 2 or CONTROL_TENSOR_RE.search(k)))
         ]
 
         self.muon = Muon(self.matrix_keys, params, args)
@@ -564,7 +567,7 @@ def _np_float32(arr: mx.array) -> np.ndarray:
 
 
 def keep_float_array(name: str, arr: mx.array, passthrough_orig_dtypes: dict[str, str]) -> np.ndarray:
-    if any(pattern in name for pattern in INT8_KEEP_FLOAT_FP32_NAME_PATTERNS):
+    if INT8_KEEP_FLOAT_FP32_RE.search(name):
         return np.ascontiguousarray(_np_float32(arr))
     if arr.dtype in {mx.float32, mx.bfloat16}:
         passthrough_orig_dtypes[name] = str(arr.dtype).split(".")[-1]
